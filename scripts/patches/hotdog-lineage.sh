@@ -21,6 +21,10 @@ apply_safe_patch() {
 echo "-- Applying patches..."
 apply_safe_patch "$QCA_ENUM_PATCH"
 
+echo "-- Fixing duplicate /dts-v1/ in 18821 dtsi files..."
+cp -r arch/arm64/boot/dts/18821 /tmp/dts-backup 2>/dev/null || true
+sed -i '/\/dts-v1\/;/d' arch/arm64/boot/dts/18821/*.dtsi
+
 echo "-- Enabling EROFS support..."
 echo "CONFIG_EROFS_FS=y" >> $FINAL_DEFCONFIG
 echo "CONFIG_EROFS_FS_XATTR=y" >> $FINAL_DEFCONFIG
