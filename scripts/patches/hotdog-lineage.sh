@@ -2,17 +2,25 @@
 cd "$KERNEL_DIR"
 
 echo "-- Exporting device patches..."
-# 4.14 kernels के लिए LTO fixup (TheSillyOk द्वारा, Perf Neon द्वारा प्रमाणित)
-LTO_PATCH="https://github.com/TheSillyOk/kernel_ls_patches/raw/refs/heads/master/fix_lto.patch"
-
-# Qualcomm drivers में enum cast fix (sweet के समान, SM8150 पर भी लागू)
 QCA_ENUM_PATCH="https://github.com/riarumoda/android_kernel_xiaomi_sm6150/commit/7cadc70cfaa62ddff85e7ce1ea9cfb868762e5fe.patch"
 
-echo "-- Applying patches..."
-apply_patches "$LTO_PATCH"
-apply_patches "$QCA_ENUM_PATCH"
+apply_safe_patch() {
+    local patch_url="$1"
+    local name=$(basename "$patch_url")
+    echo "-- Checking patch: $name"
+    if patch -p1 --dry-run --reverse --silent < <(curl -sL "$patch_url") >/dev/null 2>&1; then
+        echo "   -> $name already applied, skipping"
+    elif patch -p1 --dry-run --silent < <(curl -sL "$patch_url") >/dev/null 2>&1; then
+        echo "   -> Applying $name"
+        apply_patches "$patch_url" || { echo "-- ERROR: Failed to apply $name"; exit 1; }
+    else
+        echo "   -> $name cannot be applied and is not present, skipping"
+    fi
+}
 
-# Specific tweaks
+echo "-- Applying patches..."
+apply_safe_patch "$QCA_ENUM_PATCH"
+
 echo "-- Enabling EROFS support..."
 echo "CONFIG_EROFS_FS=y" >> $FINAL_DEFCONFIG
 echo "CONFIG_EROFS_FS_XATTR=y" >> $FINAL_DEFCONFIG
@@ -26,7 +34,6 @@ sed -i "s/printf '%s' -dirty/:/g" scripts/setlocalversion
 echo "-- Disabling IKHeaders..."
 sed -i 's/CONFIG_IKHEADERS=y/# CONFIG_IKHEADERS is not set/g' $FINAL_DEFCONFIG
 
-# tune default configs
 echo "-- Tuning default configs..."
 echo "CONFIG_LTO_CLANG=y" >> $FINAL_DEFCONFIG
 echo "CONFIG_THINLTO=y" >> $FINAL_DEFCONFIG
